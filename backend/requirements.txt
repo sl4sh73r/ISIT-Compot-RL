@@ -1,0 +1,8 @@
+gymnasium
+stable-baselines3
+tensorboard
+fastapi
+uvicorn[standard]
+websockets
+pandas
+numpy
