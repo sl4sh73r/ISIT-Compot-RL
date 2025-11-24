@@ -33,8 +33,8 @@
 ### 1. Клонирование репозитория
 
 ```bash
-git clone <URL_вашего_репозитория>
-cd prak4-isit
+git clone https://github.com/sl4sh73r/ISIT-Compot-RL.git
+cd ISIT-Compot-RL
 ```
 
 ### 2. Установка Backend
@@ -178,5 +178,6 @@ prak4-isit/
 4. Проверьте, что backend запущен перед frontend
 
 ---
+
 
 **Разработано с использованием**: Python, FastAPI, React, TypeScript, stable-baselines3, Gymnasium
