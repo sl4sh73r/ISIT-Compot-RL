@@ -73,6 +73,14 @@ Thumbs.db
 *.tmp
 *.bak
 *.old
+*.old.*
+*~
+
+# Frontend backup files
+frontend/src/components/*.old.tsx
+frontend/src/components/*.old.ts
+frontend/src/components/*.old.js
+frontend/src/components/*.old.jsx
 
 # Coverage
 coverage/

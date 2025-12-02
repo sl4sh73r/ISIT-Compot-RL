@@ -44,7 +44,7 @@ async def start_training():
     # Get the directory where app.py is located
     backend_dir = os.path.dirname(os.path.abspath(__file__))
     train_path = os.path.join(backend_dir, "train.py")
-    training_process = subprocess.Popen(["python", train_path], cwd=backend_dir)
+    training_process = subprocess.Popen(["python3", train_path], cwd=backend_dir)
     return {"message": "Training started"}
 
 @app.post("/stop_training")
@@ -178,6 +178,11 @@ async def websocket_metrics(websocket: WebSocket):
     
     try:
         while True:
+            # Check if connection is still alive before processing
+            if websocket.client_state.name != 'CONNECTED':
+                print("🔌 WebSocket no longer connected, exiting loop")
+                break
+                
             if os.path.exists(metrics_path):
                 try:
                     # Read latest metrics with pandas for robustness
@@ -186,15 +191,20 @@ async def websocket_metrics(websocket: WebSocket):
                     
                     if len(df) > 0:
                         if first_load:
-                            # On first connection, send last 20 metrics
-                            print(f"📚 Sending last 20 historical metrics...")
-                            new_metrics = df.tail(20)
+                            # On first connection, send ALL historical metrics
+                            print(f"📚 Sending ALL {len(df)} historical metrics...")
+                            new_metrics = df  # Отправляем все данные
                             first_load = False
                         else:
                             # Get all new metrics since last sent
                             new_metrics = df[df['episode'] > last_sent_episode]
                         
                         for _, row in new_metrics.iterrows():
+                            # Double-check connection state before sending each message
+                            if websocket.client_state.name != 'CONNECTED':
+                                print("🔌 WebSocket disconnected during send, stopping")
+                                return
+                                
                             metric = {
                                 "episode": int(row['episode']),
                                 "reward": float(row['reward']),
@@ -204,17 +214,25 @@ async def websocket_metrics(websocket: WebSocket):
                                 "success": bool(row['success']),
                                 "timestamp": str(row['timestamp'])
                             }
-                            await websocket.send_json(metric)
-                            last_sent_episode = int(row['episode'])
-                            print(f"📤 Sent metric: episode={metric['episode']}, reward={metric['reward']:.2f}")
+                            
+                            try:
+                                await websocket.send_json(metric)
+                                last_sent_episode = int(row['episode'])
+                                print(f"📤 Sent metric: episode={metric['episode']}, reward={metric['reward']:.2f}")
+                            except Exception as send_error:
+                                print(f"❌ Error sending metric: {send_error}")
+                                return
+                                
                 except Exception as e:
                     print(f"❌ Error reading metrics: {e}")
             
             await asyncio.sleep(2)  # Check every 2 seconds
     except WebSocketDisconnect:
-        print("🔌 WebSocket disconnected")
+        print("🔌 WebSocket disconnected by client")
     except Exception as e:
         print(f"❌ WebSocket error: {e}")
+    finally:
+        print("🔚 WebSocket connection handler finished")
 
 # Initialize environment for manual steps
 env_manual = CompotEnv()

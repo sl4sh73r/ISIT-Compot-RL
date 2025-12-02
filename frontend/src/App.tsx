@@ -37,37 +37,70 @@ const App: React.FC = () => {
     initializeState();
   }, []);
 
-  // WebSocket for real-time metrics - always connected
+  // WebSocket for real-time metrics - always connected with auto-reconnect
   useEffect(() => {
-    const websocket = new WebSocket('ws://localhost:8000/ws/metrics');
+    let reconnectTimer: NodeJS.Timeout;
+    let isConnecting = false;
     
-    websocket.onopen = () => {
-      console.log('📡 WebSocket connected');
+    const connectWebSocket = () => {
+      if (isConnecting) return;
+      isConnecting = true;
+      
+      console.log('📡 Connecting to WebSocket...');
+      const websocket = new WebSocket('ws://localhost:8000/ws/metrics');
+      
+      websocket.onopen = () => {
+        console.log('✅ WebSocket connected');
+        isConnecting = false;
+        // Clear any reconnection timer
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+      };
+      
+      websocket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        console.log('📊 Received metric:', data);
+        setMetrics(prev => {
+          // Проверяем, не дублируется ли эпизод
+          const exists = prev.find(m => m.episode === data.episode);
+          if (exists) {
+            return prev; // Не добавляем дубликат
+          }
+          
+          const updated = [...prev, data].sort((a, b) => a.episode - b.episode);
+          // Храним ВСЕ эпизоды для полноэкранного режима
+          return updated; // Не ограничиваем количество!
+        });
+      };
+      
+      websocket.onerror = (error) => {
+        console.error('❌ WebSocket error:', error);
+        isConnecting = false;
+      };
+      
+      websocket.onclose = () => {
+        console.log('🔌 WebSocket closed');
+        isConnecting = false;
+        setWs(null);
+        
+        // Try to reconnect after 3 seconds
+        reconnectTimer = setTimeout(() => {
+          console.log('🔄 Attempting to reconnect...');
+          connectWebSocket();
+        }, 3000);
+      };
+      
+      setWs(websocket);
     };
     
-    websocket.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      console.log('📊 Received metric:', data);
-      setMetrics(prev => {
-        const updated = [...prev, data];
-        return updated.slice(-20); // Keep last 20 metrics
-      });
-    };
+    connectWebSocket();
     
-    websocket.onerror = (error) => {
-      console.error('❌ WebSocket error:', error);
+    // Cleanup function
+    return () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
     };
-    
-    websocket.onclose = () => {
-      console.log('🔌 WebSocket closed');
-      // Try to reconnect after 3 seconds
-      setTimeout(() => {
-        console.log('🔄 Attempting to reconnect...');
-      }, 3000);
-    };
-    
-    setWs(websocket);
-    return () => websocket.close();
   }, []); // Connect once on mount
 
   // Poll training status
